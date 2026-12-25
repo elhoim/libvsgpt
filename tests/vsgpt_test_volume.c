@@ -20,6 +20,7 @@
  */
 
 #include <common.h>
+#include <byte_stream.h>
 #include <file_stream.h>
 #include <memory.h>
 #include <narrow_string.h>
@@ -1721,6 +1722,215 @@ int vsgpt_test_internal_volume_read_partition_table_headers(
          "error",
          error );
 
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume != NULL )
+	{
+		libvsgpt_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libvsgpt_internal_volume_read_partition_table_headers function with a missing header
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_internal_volume_read_partition_table_headers_missing(
+     void )
+{
+	uint8_t volume_data[ 64 * 512 ];
+
+	/* The bytes per sector, if the partition table header and backup are present and
+	 * the expected result, partition header block number and corrupt flag
+	 */
+	int test_values[ 8 ][ 6 ] = {
+		{ 512, 1, 1, 1, 1, 0 },
+		{ 512, 0, 1, 1, 63, 1 },
+		{ 512, 1, 0, 1, 1, 1 },
+		{ 512, 0, 0, -1, 0, 0 },
+		{ 4096, 1, 1, 1, 1, 0 },
+		{ 4096, 0, 1, 1, 7, 1 },
+		{ 4096, 1, 0, 1, 1, 1 },
+		{ 4096, 0, 0, -1, 0, 0 } };
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libvsgpt_volume_t *volume        = NULL;
+	uint8_t *header_data             = NULL;
+	uint64_t last_block_number       = 0;
+	int header_index                 = 0;
+	int result                       = 0;
+	int test_index                   = 0;
+
+	for( test_index = 0;
+	     test_index < 8;
+	     test_index++ )
+	{
+		/* Initialize test
+		 */
+		if( memory_set(
+		     volume_data,
+		     0,
+		     64 * 512 ) == NULL )
+		{
+			goto on_error;
+		}
+		last_block_number = ( ( 64 * 512 ) / test_values[ test_index ][ 0 ] ) - 1;
+
+		for( header_index = 0;
+		     header_index < 2;
+		     header_index++ )
+		{
+			if( test_values[ test_index ][ 1 + header_index ] == 0 )
+			{
+				continue;
+			}
+			header_data = &( volume_data[ test_values[ test_index ][ 0 ] ] );
+
+			if( header_index == 1 )
+			{
+				header_data = &( volume_data[ last_block_number * test_values[ test_index ][ 0 ] ] );
+			}
+			/* Note that a header checksum of 0 is not validated
+			 */
+			if( memory_copy(
+			     header_data,
+			     "EFI PART\x00\x00\x01\x00\x5c",
+			     13 ) == NULL )
+			{
+				goto on_error;
+			}
+			byte_stream_copy_from_uint64_little_endian(
+			 &( header_data[ 24 + ( header_index * 8 ) ] ),
+			 (uint64_t) 1 );
+
+			byte_stream_copy_from_uint64_little_endian(
+			 &( header_data[ 32 - ( header_index * 8 ) ] ),
+			 last_block_number );
+		}
+		result = libbfio_memory_range_initialize(
+		          &file_io_handle,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbfio_memory_range_set(
+		          file_io_handle,
+		          volume_data,
+		          64 * 512,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbfio_handle_open(
+		          file_io_handle,
+		          LIBBFIO_OPEN_READ,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libvsgpt_volume_initialize(
+		          &volume,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		/* Test regular cases
+		 */
+		result = libvsgpt_internal_volume_read_partition_table_headers(
+		          (libvsgpt_internal_volume_t *) volume,
+		          file_io_handle,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 test_values[ test_index ][ 3 ] );
+
+		if( result == 1 )
+		{
+			VSGPT_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "bytes_per_sector",
+			 (int) ( (libvsgpt_internal_volume_t *) volume )->io_handle->bytes_per_sector,
+			 test_values[ test_index ][ 0 ] );
+
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "partition_header_block_number",
+			 (int) ( (libvsgpt_internal_volume_t *) volume )->partition_table_header->partition_header_block_number,
+			 test_values[ test_index ][ 4 ] );
+
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "is_corrupt",
+			 (int) ( (libvsgpt_internal_volume_t *) volume )->is_corrupt,
+			 test_values[ test_index ][ 5 ] );
+
+			result = libvsgpt_partition_table_header_free(
+			          &( ( (libvsgpt_internal_volume_t *) volume )->partition_table_header ),
+			          &error );
+
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		else
+		{
+			VSGPT_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		/* Clean up
+		 */
+		result = libvsgpt_volume_free(
+		          &volume,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbfio_handle_free(
+		          &file_io_handle,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
 	return( 1 );
 
 on_error:
@@ -4293,6 +4503,10 @@ int main(
 		 "libvsgpt_internal_volume_read_partition_table_headers",
 		 vsgpt_test_internal_volume_read_partition_table_headers,
 		 source );
+
+		VSGPT_TEST_RUN(
+		 "libvsgpt_internal_volume_read_partition_table_headers",
+		 vsgpt_test_internal_volume_read_partition_table_headers_missing );
 
 		VSGPT_TEST_RUN_WITH_ARGS(
 		 "libvsgpt_internal_volume_read_partition_entries",
