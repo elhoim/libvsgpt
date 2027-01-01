@@ -85,6 +85,46 @@ int fclose(
 	         stream ) );
 }
 
+static int (*vsgpt_test_real_setvbuf)( FILE *, char *, int, size_t ) = NULL;
+int vsgpt_test_setvbuf_attempts_before_fail                           = -1;
+
+/* Custom setvbuf for testing function error cases
+ * Returns 0 on success or nonzero on error
+ */
+int setvbuf(
+     FILE *stream,
+     char *buffer,
+     int mode,
+     size_t size )
+{
+	if( vsgpt_test_real_setvbuf == NULL )
+	{
+		vsgpt_test_real_setvbuf = dlsym(
+		                           RTLD_NEXT,
+		                           "setvbuf" );
+
+		if( vsgpt_test_real_setvbuf == NULL )
+		{
+			return( EOF );
+		}
+	}
+	if( vsgpt_test_setvbuf_attempts_before_fail == 0 )
+	{
+		vsgpt_test_setvbuf_attempts_before_fail = -1;
+
+		return( EOF );
+	}
+	else if( vsgpt_test_setvbuf_attempts_before_fail > 0 )
+	{
+		vsgpt_test_setvbuf_attempts_before_fail--;
+	}
+	return( vsgpt_test_real_setvbuf(
+	         stream,
+	         buffer,
+	         mode,
+	         size ) );
+}
+
 #if defined( HAVE_SIGNAL_H )
 
 /* The type of a signal handler function

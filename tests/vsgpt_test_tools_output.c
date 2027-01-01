@@ -34,6 +34,7 @@
 #include <stdlib.h>
 #endif
 
+#include "vsgpt_test_function_hooks.h"
 #include "vsgpt_test_libcerror.h"
 #include "vsgpt_test_macros.h"
 #include "vsgpt_test_unused.h"
@@ -48,6 +49,10 @@ int vsgpt_test_tools_output_initialize(
 {
 	libcerror_error_t *error = NULL;
 	int result               = 0;
+
+#if defined( VSGPT_TEST_FUNCTION_HOOKS )
+	int test_number = 0;
+#endif
 
 	/* Test regular cases
 	 */
@@ -81,6 +86,41 @@ int vsgpt_test_tools_output_initialize(
 
 	libcerror_error_free(
 	 &error );
+
+#if defined( VSGPT_TEST_FUNCTION_HOOKS )
+
+	/* Test vsgpttools_output_initialize with setvbuf failing for stdout and stderr
+	 */
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		vsgpt_test_setvbuf_attempts_before_fail = test_number;
+
+		result = vsgpttools_output_initialize(
+		          _IONBF,
+		          &error );
+
+		if( vsgpt_test_setvbuf_attempts_before_fail != -1 )
+		{
+			vsgpt_test_setvbuf_attempts_before_fail = -1;
+		}
+		else
+		{
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			VSGPT_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+#endif /* defined( VSGPT_TEST_FUNCTION_HOOKS ) */
 
 	return( 1 );
 

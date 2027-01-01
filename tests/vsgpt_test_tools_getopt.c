@@ -59,6 +59,13 @@ static const vsgpttools_option_t vsgpt_test_tools_getopt_long_options[] =
 	{ 0, "source", "The source image" }
 };
 
+/* Test options with a fixed position argument that does not fit on the usage line
+ */
+static const vsgpttools_option_t vsgpt_test_tools_getopt_long_argument_options[] =
+{
+	{ 0, "a_fixed_position_argument_with_a_name_that_is_longer_than_the_maximum_line_length_of_usage", "The source image" }
+};
+
 /* Tests the vsgpttools_getopt_get_options_string function
  * Returns 1 if successful or 0 if not
  */
@@ -399,6 +406,7 @@ int vsgpt_test_tools_getopt_usage_fprint(
 	char *search_result = NULL;
 	void *memset_result = NULL;
 	size_t read_count   = 0;
+	int compare_result  = 0;
 	int result          = 0;
 
 	/* Test error cases
@@ -525,6 +533,56 @@ int vsgpt_test_tools_getopt_usage_fprint(
 	VSGPT_TEST_ASSERT_GREATER_THAN_INT(
 	 "read_count",
 	 (int) read_count,
+	 0 );
+
+	result = file_stream_close(
+	          file_stream );
+
+	file_stream = NULL;
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test printing usage information with a fixed position argument that wraps
+	 */
+	file_stream = tmpfile();
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "file_stream",
+	 file_stream );
+
+	vsgpttools_getopt_usage_fprint(
+	 file_stream,
+	 "t",
+	 NULL,
+	 vsgpt_test_tools_getopt_long_argument_options,
+	 1 );
+
+	rewind(
+	 file_stream );
+
+	read_count = file_stream_read(
+	              file_stream,
+	              buffer,
+	              sizeof( buffer ) - 1 );
+
+	VSGPT_TEST_ASSERT_GREATER_THAN_INT(
+	 "read_count",
+	 (int) read_count,
+	 33 );
+
+	/* The argument is printed on a new line, indented by the length of "Usage: t"
+	 */
+	compare_result = narrow_string_compare(
+	                  buffer,
+	                  "Usage: t\n         a_fixed_position",
+	                  34 );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "compare_result",
+	 compare_result,
 	 0 );
 
 	result = file_stream_close(

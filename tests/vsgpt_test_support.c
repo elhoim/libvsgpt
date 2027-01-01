@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <narrow_string.h>
 #include <system_string.h>
 #include <types.h>
@@ -755,6 +756,304 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libvsgpt_check_volume_signature function with files created by the test
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_check_volume_signature_with_file(
+     void )
+{
+	uint8_t file_data[ 1024 ];
+
+	libcerror_error_t *error = NULL;
+	FILE *file_stream        = NULL;
+	void *memory_result      = NULL;
+	size_t write_count       = 0;
+	int result               = 0;
+	int test_number          = 0;
+
+#if defined( HAVE_VSGPT_TEST_MEMORY )
+	int number_of_malloc_fail_tests = 8;
+#endif
+
+	/* Test a file that does not exist
+	 */
+	result = libvsgpt_check_volume_signature(
+	          "vsgpt_test_support_missing.raw",
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test a file without and with a GPT signature
+	 */
+	memory_result = memory_set(
+	                 file_data,
+	                 0,
+	                 1024 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "memory_result",
+	 memory_result );
+
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		if( test_number == 1 )
+		{
+			memory_result = memory_copy(
+			                 &( file_data[ 512 ] ),
+			                 "EFI PART",
+			                 8 );
+
+			VSGPT_TEST_ASSERT_IS_NOT_NULL(
+			 "memory_result",
+			 memory_result );
+		}
+		file_stream = file_stream_open(
+		               "vsgpt_test_support.raw",
+		               FILE_STREAM_BINARY_OPEN_WRITE );
+
+		VSGPT_TEST_ASSERT_IS_NOT_NULL(
+		 "file_stream",
+		 file_stream );
+
+		write_count = file_stream_write(
+		               file_stream,
+		               file_data,
+		               1024 );
+
+		VSGPT_TEST_ASSERT_EQUAL_SIZE(
+		 "write_count",
+		 write_count,
+		 (size_t) 1024 );
+
+		result = file_stream_close(
+		          file_stream );
+
+		file_stream = NULL;
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		result = libvsgpt_check_volume_signature(
+		          "vsgpt_test_support.raw",
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 test_number );
+
+		VSGPT_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+#if defined( HAVE_VSGPT_TEST_MEMORY )
+
+	for( test_number = 0;
+	     test_number < number_of_malloc_fail_tests;
+	     test_number++ )
+	{
+		/* Test libvsgpt_check_volume_signature with malloc failing
+		 */
+		vsgpt_test_malloc_attempts_before_fail = test_number;
+
+		result = libvsgpt_check_volume_signature(
+		          "vsgpt_test_support.raw",
+		          &error );
+
+		if( vsgpt_test_malloc_attempts_before_fail != -1 )
+		{
+			vsgpt_test_malloc_attempts_before_fail = -1;
+		}
+		else
+		{
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			VSGPT_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+		}
+		if( error != NULL )
+		{
+			libcerror_error_free(
+			 &error );
+		}
+	}
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) */
+
+	remove(
+	 "vsgpt_test_support.raw" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_stream != NULL )
+	{
+		file_stream_close(
+		 file_stream );
+	}
+	remove(
+	 "vsgpt_test_support.raw" );
+
+	return( 0 );
+}
+
+#if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
+
+/* Tests the libvsgpt_check_volume_signature_file_io_handle function with a failing file IO handle
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_check_volume_signature_failing_file_io_handle(
+     void )
+{
+	uint8_t file_data[ 1024 ];
+
+	vsgpt_test_io_handle_state_t io_handle_state;
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	void *memset_result              = NULL;
+	int expected_result              = 0;
+	int result                       = 0;
+	int test_number                  = 0;
+
+	memset_result = memory_set(
+	                 file_data,
+	                 0,
+	                 1024 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	/* Test cases:
+	 * 0: data without a signature that ends before the next offset
+	 * 1: is open failing
+	 * 2: open failing
+	 * 3: read failing
+	 * 4: close failing
+	 */
+	for( test_number = 0;
+	     test_number < 5;
+	     test_number++ )
+	{
+		memset_result = memory_set(
+		                 &io_handle_state,
+		                 0,
+		                 sizeof( vsgpt_test_io_handle_state_t ) );
+
+		VSGPT_TEST_ASSERT_IS_NOT_NULL(
+		 "memset_result",
+		 memset_result );
+
+		io_handle_state.data         = file_data;
+		io_handle_state.data_size    = 1024;
+		io_handle_state.fail_is_open = (int) ( test_number == 1 );
+		io_handle_state.fail_open    = (int) ( test_number == 2 );
+		io_handle_state.fail_read    = (int) ( test_number == 3 );
+		io_handle_state.fail_close   = (int) ( test_number == 4 );
+
+		result = vsgpt_test_open_failing_file_io_handle(
+		          &file_io_handle,
+		          &io_handle_state,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libvsgpt_check_volume_signature_file_io_handle(
+		          file_io_handle,
+		          &error );
+
+		if( test_number == 0 )
+		{
+			expected_result = 0;
+		}
+		else
+		{
+			expected_result = -1;
+		}
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 expected_result );
+
+		if( test_number == 0 )
+		{
+			VSGPT_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			/* A handle that was not open must be closed again
+			 */
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "io_handle_state.is_open",
+			 io_handle_state.is_open,
+			 0 );
+		}
+		else
+		{
+			VSGPT_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		io_handle_state.fail_is_open = 0;
+		io_handle_state.fail_close   = 0;
+
+		result = libbfio_handle_free(
+		          &file_io_handle,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -815,7 +1114,15 @@ int main(
 	 "libvsgpt_set_codepage",
 	 vsgpt_test_set_codepage );
 
+	VSGPT_TEST_RUN(
+	 "libvsgpt_check_volume_signature_with_file",
+	 vsgpt_test_check_volume_signature_with_file );
+
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
+
+	VSGPT_TEST_RUN(
+	 "libvsgpt_check_volume_signature_failing_file_io_handle",
+	 vsgpt_test_check_volume_signature_failing_file_io_handle );
 
 	VSGPT_TEST_RUN_WITH_ARGS(
 	 "libvsgpt_check_volume_signature",

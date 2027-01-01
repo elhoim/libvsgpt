@@ -53,6 +53,8 @@ extern "C" {
 
 extern int vsgpt_test_fclose_attempts_before_fail;
 
+extern int vsgpt_test_setvbuf_attempts_before_fail;
+
 extern int vsgpt_test_signal_attempts_before_fail;
 
 #endif /* defined( VSGPT_TEST_FUNCTION_HOOKS ) */
