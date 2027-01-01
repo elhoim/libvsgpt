@@ -33,9 +33,14 @@
 #include "vsgpt_test_libcerror.h"
 #include "vsgpt_test_macros.h"
 #include "vsgpt_test_memory.h"
+#include "vsgpt_test_rwlock.h"
 #include "vsgpt_test_unused.h"
 
 #include "../vsgpttools/info_handle.h"
+
+#if defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT )
+#include "../libvsgpt/libvsgpt_volume.h"
+#endif
 
 /* Calculates an IEEE CRC-32 checksum over a byte buffer
  * Returns the calculated CRC-32 checksum
@@ -1076,6 +1081,404 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_VSGPT_TEST_MEMORY ) || defined( HAVE_VSGPT_TEST_RWLOCK_HOOK )
+
+/* Tests the info_handle functions with failing memory and read/write lock functions
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_tools_info_handle_function_fail(
+     void )
+{
+	libcerror_error_t *error   = NULL;
+	info_handle_t *info_handle = NULL;
+	FILE *file_stream          = NULL;
+	FILE *notify_stream        = NULL;
+	uint8_t *image_data        = NULL;
+	size_t image_size          = 0;
+	size_t write_count         = 0;
+	int has_failed             = 0;
+	int result                 = 0;
+	int test_number            = 0;
+
+	/* Initialize test
+	 */
+	image_data = vsgpt_test_tools_info_handle_generate_gpt_image(
+	              1,
+	              &image_size );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "image_data",
+	 image_data );
+
+	file_stream = file_stream_open(
+	               "vsgpt_test_tools_info_handle.raw",
+	               FILE_STREAM_BINARY_OPEN_WRITE );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "file_stream",
+	 file_stream );
+
+	write_count = file_stream_write(
+	               file_stream,
+	               image_data,
+	               image_size );
+
+	VSGPT_TEST_ASSERT_EQUAL_SIZE(
+	 "write_count",
+	 write_count,
+	 image_size );
+
+	result = file_stream_close(
+	          file_stream );
+
+	file_stream = NULL;
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	memory_free(
+	 image_data );
+
+	image_data = NULL;
+
+	notify_stream = tmpfile();
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "notify_stream",
+	 notify_stream );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	info_handle->notify_stream = notify_stream;
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "vsgpt_test_tools_info_handle.raw" ),
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The first call allocates the buffers of the notify stream
+	 */
+	result = info_handle_partitions_fprint(
+	          info_handle,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+#if defined( HAVE_VSGPT_TEST_MEMORY )
+
+	/* Test info_handle_partitions_fprint with every memory allocation failing once
+	 */
+	for( test_number = 0;
+	     test_number < 100;
+	     test_number++ )
+	{
+		vsgpt_test_malloc_attempts_before_fail = test_number;
+
+		result = info_handle_partitions_fprint(
+		          info_handle,
+		          &error );
+
+		has_failed = (int) ( vsgpt_test_malloc_attempts_before_fail == -1 );
+
+		vsgpt_test_malloc_attempts_before_fail = -1;
+
+		if( has_failed == 0 )
+		{
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			break;
+		}
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSGPT_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	VSGPT_TEST_ASSERT_LESS_THAN_INT(
+	 "test_number",
+	 test_number,
+	 100 );
+
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) */
+
+#if defined( HAVE_VSGPT_TEST_RWLOCK_HOOK )
+
+	/* Test info_handle_partitions_fprint with every read lock of the
+	 * volume and partition functions failing once
+	 */
+	for( test_number = 0;
+	     test_number < 100;
+	     test_number++ )
+	{
+		vsgpt_test_pthread_rwlock_rdlock_attempts_before_fail = test_number;
+
+		result = info_handle_partitions_fprint(
+		          info_handle,
+		          &error );
+
+		has_failed = (int) ( vsgpt_test_pthread_rwlock_rdlock_attempts_before_fail == -1 );
+
+		vsgpt_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+
+		if( has_failed == 0 )
+		{
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			break;
+		}
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSGPT_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	VSGPT_TEST_ASSERT_LESS_THAN_INT(
+	 "test_number",
+	 test_number,
+	 100 );
+
+	/* Test info_handle_partitions_fprint with libvsgpt_partition_free failing
+	 */
+	vsgpt_test_pthread_rwlock_destroy_attempts_before_fail = 0;
+
+	result = info_handle_partitions_fprint(
+	          info_handle,
+	          &error );
+
+	has_failed = (int) ( vsgpt_test_pthread_rwlock_destroy_attempts_before_fail == -1 );
+
+	vsgpt_test_pthread_rwlock_destroy_attempts_before_fail = -1;
+
+	if( has_failed != 0 )
+	{
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSGPT_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test info_handle_free with libvsgpt_volume_free failing
+	 */
+	vsgpt_test_pthread_rwlock_destroy_attempts_before_fail = 0;
+
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	has_failed = (int) ( vsgpt_test_pthread_rwlock_destroy_attempts_before_fail == -1 );
+
+	vsgpt_test_pthread_rwlock_destroy_attempts_before_fail = -1;
+
+	if( has_failed != 0 )
+	{
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSGPT_TEST_ASSERT_IS_NULL(
+		 "info_handle",
+		 info_handle );
+
+		VSGPT_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_VSGPT_TEST_RWLOCK_HOOK ) */
+
+	/* Clean up
+	 */
+	if( info_handle != NULL )
+	{
+		result = info_handle_free(
+		          &info_handle,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = file_stream_close(
+	          notify_stream );
+
+	notify_stream = NULL;
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	remove(
+	 "vsgpt_test_tools_info_handle.raw" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_stream != NULL )
+	{
+		file_stream_close(
+		 file_stream );
+	}
+	if( image_data != NULL )
+	{
+		memory_free(
+		 image_data );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	if( notify_stream != NULL )
+	{
+		file_stream_close(
+		 notify_stream );
+	}
+	remove(
+	 "vsgpt_test_tools_info_handle.raw" );
+
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) || defined( HAVE_VSGPT_TEST_RWLOCK_HOOK ) */
+
+#if defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT )
+
+/* Tests the info_handle_signal_abort function with the volume signal abort failing
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_tools_info_handle_signal_abort_fail(
+     void )
+{
+	libcerror_error_t *error        = NULL;
+	libvsgpt_io_handle_t *io_handle = NULL;
+	info_handle_t *info_handle      = NULL;
+	int result                      = 0;
+
+	/* Initialize test
+	 */
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle = ( (libvsgpt_internal_volume_t *) info_handle->input_volume )->io_handle;
+
+	/* Test error cases
+	 */
+	( (libvsgpt_internal_volume_t *) info_handle->input_volume )->io_handle = NULL;
+
+	result = info_handle_signal_abort(
+	          info_handle,
+	          &error );
+
+	( (libvsgpt_internal_volume_t *) info_handle->input_volume )->io_handle = io_handle;
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1110,6 +1513,22 @@ int main(
 	VSGPT_TEST_RUN(
 	 "info_handle_open_close",
 	 vsgpt_test_tools_info_handle_open_close );
+
+#if defined( HAVE_VSGPT_TEST_MEMORY ) || defined( HAVE_VSGPT_TEST_RWLOCK_HOOK )
+
+	VSGPT_TEST_RUN(
+	 "info_handle_function_fail",
+	 vsgpt_test_tools_info_handle_function_fail );
+
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) || defined( HAVE_VSGPT_TEST_RWLOCK_HOOK ) */
+
+#if defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT )
+
+	VSGPT_TEST_RUN(
+	 "info_handle_signal_abort_fail",
+	 vsgpt_test_tools_info_handle_signal_abort_fail );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT ) */
 
 	return( EXIT_SUCCESS );
 

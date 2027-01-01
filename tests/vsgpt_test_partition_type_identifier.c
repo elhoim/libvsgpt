@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <narrow_string.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -41,9 +42,14 @@
 int vsgpt_test_partition_type_identifier_get_description(
      void )
 {
-	uint8_t guid_data[ 16 ];
+	uint8_t guid_data[ 16 ] = {
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+
+	uint8_t linux_filesystem_data_guid_data[ 16 ] = {
+		0xaf, 0x3d, 0xc6, 0x0f, 0x83, 0x84, 0x72, 0x47, 0x8e, 0x79, 0x3d, 0x69, 0xd8, 0x47, 0x7d, 0xe4 };
 
 	const char *description = NULL;
+	int result              = 0;
 
 	/* Test regular cases
 	 */
@@ -60,6 +66,33 @@ int vsgpt_test_partition_type_identifier_get_description(
 	VSGPT_TEST_ASSERT_IS_NOT_NULL(
 	 "description",
 	 description );
+
+	result = narrow_string_compare(
+	          description,
+	          "Unknown",
+	          8 );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	description = libvsgpt_partition_type_identifier_get_description(
+	               linux_filesystem_data_guid_data );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "description",
+	 description );
+
+	result = narrow_string_compare(
+	          description,
+	          "Linux filesystem data",
+	          22 );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
 
 	return( 1 );
 

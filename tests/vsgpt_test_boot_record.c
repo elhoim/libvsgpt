@@ -1034,6 +1034,136 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_VSGPT_TEST_MEMORY )
+
+/* Tests the libvsgpt_boot_record_read_data function with appending a partition entry failing
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_boot_record_read_data_append_fail(
+     void )
+{
+	libcerror_error_t *error            = NULL;
+	libvsgpt_boot_record_t *boot_record = NULL;
+	int number_of_partition_entries     = 0;
+	int read_number                     = 0;
+	int result                          = 0;
+
+	/* Initialize test
+	 */
+	result = libvsgpt_boot_record_initialize(
+	          &boot_record,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* The partition entries array has room for 16 entries, reading the boot
+	 * record 4 times fills it
+	 */
+	for( read_number = 0;
+	     read_number < 4;
+	     read_number++ )
+	{
+		result = libvsgpt_boot_record_read_data(
+		          boot_record,
+		          vsgpt_test_boot_record_data1,
+		          512,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSGPT_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	/* Test libvsgpt_boot_record_read_data with realloc failing in libcdata_array_append_entry
+	 */
+	vsgpt_test_realloc_attempts_before_fail = 0;
+
+	result = libvsgpt_boot_record_read_data(
+	          boot_record,
+	          vsgpt_test_boot_record_data1,
+	          512,
+	          &error );
+
+	if( vsgpt_test_realloc_attempts_before_fail != -1 )
+	{
+		vsgpt_test_realloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSGPT_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		/* The partition entries are emptied on error
+		 */
+		result = libvsgpt_boot_record_get_number_of_partition_entries(
+		          boot_record,
+		          &number_of_partition_entries,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "number_of_partition_entries",
+		 number_of_partition_entries,
+		 0 );
+	}
+	/* Clean up
+	 */
+	result = libvsgpt_boot_record_free(
+	          &boot_record,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( boot_record != NULL )
+	{
+		libvsgpt_boot_record_free(
+		 &boot_record,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT ) */
 
 /* The main program
@@ -1070,6 +1200,14 @@ int main(
 	VSGPT_TEST_RUN(
 	 "libvsgpt_boot_record_read_data",
 	 vsgpt_test_boot_record_read_data );
+
+#if defined( HAVE_VSGPT_TEST_MEMORY )
+
+	VSGPT_TEST_RUN(
+	 "libvsgpt_boot_record_read_data_append_fail",
+	 vsgpt_test_boot_record_read_data_append_fail );
+
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) */
 
 	VSGPT_TEST_RUN(
 	 "libvsgpt_boot_record_read_file_io_handle",

@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -36,8 +37,11 @@
 #include "vsgpt_test_rwlock.h"
 #include "vsgpt_test_unused.h"
 
+#include "../libvsgpt/libvsgpt_libfcache.h"
+#include "../libvsgpt/libvsgpt_libfdata.h"
 #include "../libvsgpt/libvsgpt_partition.h"
 #include "../libvsgpt/libvsgpt_partition_values.h"
+#include "../libvsgpt/libvsgpt_sector_data.h"
 
 #if defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT )
 
@@ -53,7 +57,7 @@ int vsgpt_test_partition_initialize(
 	int result                                    = 0;
 
 #if defined( HAVE_VSGPT_TEST_MEMORY )
-	int number_of_malloc_fail_tests               = 8;
+	int number_of_malloc_fail_tests               = 20;
 	int number_of_memset_fail_tests               = 1;
 	int test_number                               = 0;
 #endif
@@ -1527,6 +1531,527 @@ on_error:
 		libbfio_handle_free(
 		 &file_io_handle,
 		 NULL );
+	}
+	if( partition != NULL )
+	{
+		libvsgpt_partition_free(
+		 &partition,
+		 NULL );
+	}
+	if( partition_values != NULL )
+	{
+		libvsgpt_partition_values_free(
+		 &partition_values,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libvsgpt_internal_partition_read_buffer_from_file_io_handle function
+ * with truncated data and memcpy failing
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_internal_partition_read_buffer_from_file_io_handle_fail(
+     void )
+{
+	uint8_t buffer[ 1024 ];
+	uint8_t test_data[ 1024 ];
+
+	libbfio_handle_t *file_io_handle              = NULL;
+	libcerror_error_t *error                      = NULL;
+	libvsgpt_partition_t *partition               = NULL;
+	libvsgpt_partition_values_t *partition_values = NULL;
+	void *memset_result                           = NULL;
+	ssize_t read_count                            = 0;
+	int result                                    = 0;
+
+#if defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ )
+	int number_of_memcpy_fail_tests = 4;
+	int test_number                 = 0;
+#endif
+
+	/* Initialize test
+	 * The partition is larger than the data
+	 */
+	memset_result = memory_set(
+	                 test_data,
+	                 0,
+	                 1024 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	result = libvsgpt_partition_values_initialize(
+	          &partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	partition_values->size = 2048;
+
+	result = libvsgpt_partition_initialize(
+	          &partition,
+	          NULL,
+	          partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = vsgpt_test_open_file_io_handle(
+	          &file_io_handle,
+	          test_data,
+	          1024,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test regular cases
+	 * Read less than the remainder of a sector
+	 */
+	read_count = libvsgpt_internal_partition_read_buffer_from_file_io_handle(
+	              (libvsgpt_internal_partition_t *) partition,
+	              file_io_handle,
+	              buffer,
+	              100,
+	              &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) 100 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* Test error cases
+	 */
+	( (libvsgpt_internal_partition_t *) partition )->current_offset = 1024;
+
+	read_count = libvsgpt_internal_partition_read_buffer_from_file_io_handle(
+	              (libvsgpt_internal_partition_t *) partition,
+	              file_io_handle,
+	              buffer,
+	              512,
+	              &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) -1 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ )
+
+	/* Read once so that the sector is cached and only the copy into the buffer remains
+	 */
+	( (libvsgpt_internal_partition_t *) partition )->current_offset = 0;
+
+	read_count = libvsgpt_internal_partition_read_buffer_from_file_io_handle(
+	              (libvsgpt_internal_partition_t *) partition,
+	              file_io_handle,
+	              buffer,
+	              512,
+	              &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) 512 );
+
+	for( test_number = 0;
+	     test_number < number_of_memcpy_fail_tests;
+	     test_number++ )
+	{
+		( (libvsgpt_internal_partition_t *) partition )->current_offset = 0;
+
+		vsgpt_test_memcpy_attempts_before_fail = test_number;
+
+		read_count = libvsgpt_internal_partition_read_buffer_from_file_io_handle(
+		              (libvsgpt_internal_partition_t *) partition,
+		              file_io_handle,
+		              buffer,
+		              512,
+		              &error );
+
+		if( vsgpt_test_memcpy_attempts_before_fail != -1 )
+		{
+			vsgpt_test_memcpy_attempts_before_fail = -1;
+		}
+		else
+		{
+			VSGPT_TEST_ASSERT_EQUAL_SSIZE(
+			 "read_count",
+			 read_count,
+			 (ssize_t) -1 );
+
+			VSGPT_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ ) */
+
+	/* Clean up
+	 */
+	result = vsgpt_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libvsgpt_partition_free(
+	          &partition,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvsgpt_partition_values_free(
+	          &partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( partition != NULL )
+	{
+		libvsgpt_partition_free(
+		 &partition,
+		 NULL );
+	}
+	if( partition_values != NULL )
+	{
+		libvsgpt_partition_values_free(
+		 &partition_values,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Free function that fails
+ * Returns -1
+ */
+static int vsgpt_test_partition_failing_free(
+            intptr_t **value VSGPT_TEST_ATTRIBUTE_UNUSED,
+            libcerror_error_t **error )
+{
+	static char *function = "vsgpt_test_partition_failing_free";
+
+	VSGPT_TEST_UNREFERENCED_PARAMETER( value )
+
+	libcerror_error_set(
+	 error,
+	 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+	 "%s: unable to free value.",
+	 function );
+
+	return( -1 );
+}
+
+/* Tests the libvsgpt_partition_free function with freeing the sectors vector
+ * and cache failing
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_partition_free_sectors_fail(
+     void )
+{
+	libcerror_error_t *error                          = NULL;
+	libvsgpt_internal_partition_t *internal_partition = NULL;
+	libvsgpt_partition_t *partition                   = NULL;
+	libvsgpt_partition_values_t *partition_values     = NULL;
+	intptr_t value                                    = 0;
+	int result                                        = 0;
+	int test_number                                   = 0;
+
+	/* Initialize test
+	 */
+	result = libvsgpt_partition_values_initialize(
+	          &partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	partition_values->size = 1024;
+
+	/* Test cases:
+	 * 0: freeing the sectors vector fails
+	 * 1: freeing the sectors cache fails
+	 */
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		result = libvsgpt_partition_initialize(
+		          &partition,
+		          NULL,
+		          partition_values,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		internal_partition = (libvsgpt_internal_partition_t *) partition;
+
+		if( test_number == 0 )
+		{
+			result = libfdata_vector_free(
+			          &( internal_partition->sectors_vector ),
+			          &error );
+
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			/* The read element data function is not called
+			 */
+			result = libfdata_vector_initialize(
+			          &( internal_partition->sectors_vector ),
+			          512,
+			          &value,
+			          &vsgpt_test_partition_failing_free,
+			          NULL,
+			          (int (*)(intptr_t *, intptr_t *, libfdata_vector_t *, libfdata_cache_t *, int, int, off64_t, size64_t, uint32_t, uint8_t, libcerror_error_t **)) &libvsgpt_sector_data_read_element_data,
+			          NULL,
+			          LIBFDATA_DATA_HANDLE_FLAG_MANAGED,
+			          &error );
+		}
+		else
+		{
+			result = libfcache_cache_set_value_by_index(
+			          internal_partition->sectors_cache,
+			          0,
+			          0,
+			          0,
+			          0,
+			          &value,
+			          &vsgpt_test_partition_failing_free,
+			          LIBFCACHE_CACHE_VALUE_FLAG_MANAGED,
+			          &error );
+		}
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libvsgpt_partition_free(
+		          &partition,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSGPT_TEST_ASSERT_IS_NULL(
+		 "partition",
+		 partition );
+
+		VSGPT_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Clean up
+	 */
+	result = libvsgpt_partition_values_free(
+	          &partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( partition != NULL )
+	{
+		libvsgpt_partition_free(
+		 &partition,
+		 NULL );
+	}
+	if( partition_values != NULL )
+	{
+		libvsgpt_partition_values_free(
+		 &partition_values,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libvsgpt_internal_partition_read_buffer_from_file_io_handle function
+ * with missing sector data in the cache
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_internal_partition_read_buffer_missing_sector_data(
+     void )
+{
+	uint8_t buffer[ 512 ];
+
+	libcerror_error_t *error                          = NULL;
+	libvsgpt_internal_partition_t *internal_partition = NULL;
+	libvsgpt_partition_t *partition                   = NULL;
+	libvsgpt_partition_values_t *partition_values     = NULL;
+	ssize_t read_count                                = 0;
+	int result                                        = 0;
+
+	/* Initialize test
+	 */
+	result = libvsgpt_partition_values_initialize(
+	          &partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	partition_values->size = 1024;
+
+	result = libvsgpt_partition_initialize(
+	          &partition,
+	          NULL,
+	          partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_partition = (libvsgpt_internal_partition_t *) partition;
+
+	result = libfdata_vector_set_element_value_by_index(
+	          internal_partition->sectors_vector,
+	          NULL,
+	          (libfdata_cache_t *) internal_partition->sectors_cache,
+	          0,
+	          NULL,
+	          NULL,
+	          LIBFDATA_LIST_ELEMENT_VALUE_FLAG_NON_MANAGED,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases
+	 */
+	read_count = libvsgpt_internal_partition_read_buffer_from_file_io_handle(
+	              internal_partition,
+	              NULL,
+	              buffer,
+	              512,
+	              &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) -1 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = libvsgpt_partition_free(
+	          &partition,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvsgpt_partition_values_free(
+	          &partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
 	}
 	if( partition != NULL )
 	{
@@ -3137,6 +3662,18 @@ int main(
 	VSGPT_TEST_RUN(
 	 "libvsgpt_internal_partition_read_buffer_from_file_io_handle",
 	 vsgpt_test_internal_partition_read_buffer_from_file_io_handle );
+
+	VSGPT_TEST_RUN(
+	 "libvsgpt_internal_partition_read_buffer_from_file_io_handle_fail",
+	 vsgpt_test_internal_partition_read_buffer_from_file_io_handle_fail );
+
+	VSGPT_TEST_RUN(
+	 "libvsgpt_partition_free_sectors_fail",
+	 vsgpt_test_partition_free_sectors_fail );
+
+	VSGPT_TEST_RUN(
+	 "libvsgpt_internal_partition_read_buffer_missing_sector_data",
+	 vsgpt_test_internal_partition_read_buffer_missing_sector_data );
 
 	VSGPT_TEST_RUN(
 	 "libvsgpt_partition_read_buffer",

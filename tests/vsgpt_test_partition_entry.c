@@ -397,6 +397,92 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libvsgpt_partition_entry_check_for_empty_block function with unaligned data
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_partition_entry_check_for_empty_block_unaligned(
+     void )
+{
+	/* The union ensures the data is aligned
+	 */
+	union
+	{
+		uint64_t aligned_value;
+		uint8_t data[ 128 ];
+
+	} partition_entry_data;
+
+	libcerror_error_t *error = NULL;
+	void *memset_result      = NULL;
+	size_t byte_index        = 0;
+	size_t data_offset       = 0;
+	int result               = 0;
+
+	/* Test regular cases
+	 */
+	memset_result = memory_set(
+	                 partition_entry_data.data,
+	                 0,
+	                 sizeof( uint8_t ) * 128 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	for( data_offset = 0;
+	     data_offset < 8;
+	     data_offset++ )
+	{
+		result = libvsgpt_partition_entry_check_for_empty_block(
+		          &( partition_entry_data.data[ data_offset ] ),
+		          64,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSGPT_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		/* Test a single byte that differs from the others at every position in the block
+		 */
+		for( byte_index = 0;
+		     byte_index < 64;
+		     byte_index++ )
+		{
+			partition_entry_data.data[ data_offset + byte_index ] = 0xff;
+
+			result = libvsgpt_partition_entry_check_for_empty_block(
+			          &( partition_entry_data.data[ data_offset ] ),
+			          64,
+			          &error );
+
+			partition_entry_data.data[ data_offset + byte_index ] = 0;
+
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 0 );
+
+			VSGPT_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 /* Tests the libvsgpt_partition_entry_read_data function
  * Returns 1 if successful or 0 if not
  */
@@ -595,6 +681,101 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ )
+
+/* Tests the libvsgpt_partition_entry_read_data function with memcpy failing
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_partition_entry_read_data_memcpy_fail(
+     void )
+{
+	libcerror_error_t *error                    = NULL;
+	libvsgpt_partition_entry_t *partition_entry = NULL;
+	int result                                  = 0;
+	int test_number                             = 0;
+
+	/* Initialize test
+	 */
+	result = libvsgpt_partition_entry_initialize(
+	          &partition_entry,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* The type identifier, identifier and name are copied
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		vsgpt_test_memcpy_attempts_before_fail = test_number;
+
+		result = libvsgpt_partition_entry_read_data(
+		          partition_entry,
+		          vsgpt_test_partition_entry_data1,
+		          128,
+		          &error );
+
+		if( vsgpt_test_memcpy_attempts_before_fail != -1 )
+		{
+			vsgpt_test_memcpy_attempts_before_fail = -1;
+		}
+		else
+		{
+			VSGPT_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			VSGPT_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+	/* Clean up
+	 */
+	result = libvsgpt_partition_entry_free(
+	          &partition_entry,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( partition_entry != NULL )
+	{
+		libvsgpt_partition_entry_free(
+		 &partition_entry,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT ) */
 
 /* The main program
@@ -627,8 +808,20 @@ int main(
 	 vsgpt_test_partition_entry_check_for_empty_block );
 
 	VSGPT_TEST_RUN(
+	 "libvsgpt_partition_entry_check_for_empty_block_unaligned",
+	 vsgpt_test_partition_entry_check_for_empty_block_unaligned );
+
+	VSGPT_TEST_RUN(
 	 "libvsgpt_partition_entry_read_data",
 	 vsgpt_test_partition_entry_read_data );
+
+#if defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ )
+
+	VSGPT_TEST_RUN(
+	 "libvsgpt_partition_entry_read_data_memcpy_fail",
+	 vsgpt_test_partition_entry_read_data_memcpy_fail );
+
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT ) */
 

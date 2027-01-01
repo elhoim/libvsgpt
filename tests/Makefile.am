@@ -57,6 +57,7 @@ check_PROGRAMS = \
 	vsgpt_test_tools_info_handle \
 	vsgpt_test_tools_output \
 	vsgpt_test_tools_signal \
+	vsgpt_test_tools_vsgptinfo \
 	vsgpt_test_volume
 
 vsgpt_test_boot_record_SOURCES = \
@@ -200,6 +201,8 @@ vsgpt_test_partition_SOURCES = \
 	vsgpt_test_unused.h
 
 vsgpt_test_partition_LDADD = \
+	@LIBFDATA_LIBADD@ \
+	@LIBFCACHE_LIBADD@ \
 	@LIBBFIO_LIBADD@ \
 	@LIBCPATH_LIBADD@ \
 	@LIBCFILE_LIBADD@ \
@@ -340,9 +343,12 @@ vsgpt_test_tools_getopt_LDADD = \
 
 vsgpt_test_tools_info_handle_SOURCES = \
 	../vsgpttools/info_handle.c ../vsgpttools/info_handle.h \
+	vsgpt_test_extern.h \
 	vsgpt_test_libcerror.h \
+	vsgpt_test_libvsgpt.h \
 	vsgpt_test_macros.h \
 	vsgpt_test_memory.c vsgpt_test_memory.h \
+	vsgpt_test_rwlock.c vsgpt_test_rwlock.h \
 	vsgpt_test_tools_info_handle.c \
 	vsgpt_test_unused.h
 
@@ -350,10 +356,13 @@ vsgpt_test_tools_info_handle_LDADD = \
 	@LIBFGUID_LIBADD@ \
 	@LIBCLOCALE_LIBADD@ \
 	../libvsgpt/libvsgpt.la \
-	@LIBCERROR_LIBADD@
+	@LIBCTHREADS_LIBADD@ \
+	@LIBCERROR_LIBADD@ \
+	@PTHREAD_LIBADD@
 
 vsgpt_test_tools_output_SOURCES = \
 	../vsgpttools/vsgpttools_output.c ../vsgpttools/vsgpttools_output.h \
+	vsgpt_test_function_hooks.c vsgpt_test_function_hooks.h \
 	vsgpt_test_libcerror.h \
 	vsgpt_test_macros.h \
 	vsgpt_test_tools_output.c \
@@ -375,6 +384,31 @@ vsgpt_test_tools_signal_SOURCES = \
 vsgpt_test_tools_signal_LDADD = \
 	../libvsgpt/libvsgpt.la \
 	@LIBCERROR_LIBADD@
+
+vsgpt_test_tools_vsgptinfo_SOURCES = \
+	../vsgpttools/info_handle.c ../vsgpttools/info_handle.h \
+	../vsgpttools/vsgpttools_getopt.c ../vsgpttools/vsgpttools_getopt.h \
+	../vsgpttools/vsgpttools_output.c ../vsgpttools/vsgpttools_output.h \
+	vsgpt_test_extern.h \
+	vsgpt_test_function_hooks.c vsgpt_test_function_hooks.h \
+	vsgpt_test_libcerror.h \
+	vsgpt_test_libvsgpt.h \
+	vsgpt_test_macros.h \
+	vsgpt_test_memory.c vsgpt_test_memory.h \
+	vsgpt_test_rwlock.c vsgpt_test_rwlock.h \
+	vsgpt_test_tools_vsgptinfo.c \
+	vsgpt_test_unused.h
+
+vsgpt_test_tools_vsgptinfo_LDADD = \
+	@LIBFGUID_LIBADD@ \
+	@LIBUNA_LIBADD@ \
+	@LIBCNOTIFY_LIBADD@ \
+	@LIBCLOCALE_LIBADD@ \
+	../libvsgpt/libvsgpt.la \
+	@LIBCTHREADS_LIBADD@ \
+	@LIBCERROR_LIBADD@ \
+	@PTHREAD_LIBADD@ \
+	@LIBINTL@
 
 vsgpt_test_volume_SOURCES = \
 	vsgpt_test_extern.h \

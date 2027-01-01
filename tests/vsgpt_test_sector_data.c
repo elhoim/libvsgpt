@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -35,6 +36,8 @@
 #include "vsgpt_test_memory.h"
 #include "vsgpt_test_unused.h"
 
+#include "../libvsgpt/libvsgpt_partition.h"
+#include "../libvsgpt/libvsgpt_partition_values.h"
 #include "../libvsgpt/libvsgpt_sector_data.h"
 
 #if defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT )
@@ -618,6 +621,257 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libvsgpt_sector_data_read_element_data function with data that cannot be read
+ * or stored in the vector
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_sector_data_read_element_data_fail(
+     void )
+{
+	uint8_t test_data[ 1024 ];
+
+	libbfio_handle_t *file_io_handle              = NULL;
+	libcerror_error_t *error                      = NULL;
+	libvsgpt_partition_t *partition               = NULL;
+	libvsgpt_partition_values_t *partition_values = NULL;
+	void *memset_result                           = NULL;
+	int result                                    = 0;
+
+	/* Initialize test
+	 * The partition provides a vector of 2 sectors and a cache
+	 */
+	memset_result = memory_set(
+	                 test_data,
+	                 0,
+	                 1024 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	result = libvsgpt_partition_values_initialize(
+	          &partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	partition_values->size = 1024;
+
+	result = libvsgpt_partition_initialize(
+	          &partition,
+	          NULL,
+	          partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = vsgpt_test_open_file_io_handle(
+	          &file_io_handle,
+	          test_data,
+	          1024,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases
+	 * The element data offset is beyond the end of the data
+	 */
+	result = libvsgpt_sector_data_read_element_data(
+	          NULL,
+	          file_io_handle,
+	          ( (libvsgpt_internal_partition_t *) partition )->sectors_vector,
+	          (libfdata_cache_t *) ( (libvsgpt_internal_partition_t *) partition )->sectors_cache,
+	          0,
+	          0,
+	          1024,
+	          512,
+	          0,
+	          0,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The element index is out of bounds
+	 */
+	result = libvsgpt_sector_data_read_element_data(
+	          NULL,
+	          file_io_handle,
+	          ( (libvsgpt_internal_partition_t *) partition )->sectors_vector,
+	          (libfdata_cache_t *) ( (libvsgpt_internal_partition_t *) partition )->sectors_cache,
+	          -1,
+	          0,
+	          0,
+	          512,
+	          0,
+	          0,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = vsgpt_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libvsgpt_partition_free(
+	          &partition,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvsgpt_partition_values_free(
+	          &partition_values,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( partition != NULL )
+	{
+		libvsgpt_partition_free(
+		 &partition,
+		 NULL );
+	}
+	if( partition_values != NULL )
+	{
+		libvsgpt_partition_values_free(
+		 &partition_values,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ )
+
+/* Tests the libvsgpt_sector_data_free function with memset failing
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_sector_data_free_memset_fail(
+     void )
+{
+	libcerror_error_t *error            = NULL;
+	libvsgpt_sector_data_t *sector_data = NULL;
+	int result                          = 0;
+
+	/* Initialize test
+	 */
+	result = libvsgpt_sector_data_initialize(
+	          &sector_data,
+	          512,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases
+	 */
+	vsgpt_test_memset_attempts_before_fail = 0;
+
+	result = libvsgpt_sector_data_free(
+	          &sector_data,
+	          &error );
+
+	if( vsgpt_test_memset_attempts_before_fail != -1 )
+	{
+		vsgpt_test_memset_attempts_before_fail = -1;
+	}
+	else
+	{
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		VSGPT_TEST_ASSERT_IS_NULL(
+		 "sector_data",
+		 sector_data );
+
+		VSGPT_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( sector_data != NULL )
+	{
+		libvsgpt_sector_data_free(
+		 &sector_data,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT ) */
 
 /* The main program
@@ -652,6 +906,18 @@ int main(
 	VSGPT_TEST_RUN(
 	 "libvsgpt_sector_data_read_element_data",
 	 vsgpt_test_sector_data_read_element_data );
+
+	VSGPT_TEST_RUN(
+	 "libvsgpt_sector_data_read_element_data_fail",
+	 vsgpt_test_sector_data_read_element_data_fail );
+
+#if defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ )
+
+	VSGPT_TEST_RUN(
+	 "libvsgpt_sector_data_free_memset_fail",
+	 vsgpt_test_sector_data_free_memset_fail );
+
+#endif /* defined( HAVE_VSGPT_TEST_MEMORY ) && !defined( __OPTIMIZE__ ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT ) */
 

@@ -54,6 +54,54 @@ int vsgpt_test_open_file_io_handle(
      size_t data_size,
      libcerror_error_t **error );
 
+/* The state of a file IO handle with functions that can be made to fail
+ */
+typedef struct vsgpt_test_io_handle_state vsgpt_test_io_handle_state_t;
+
+struct vsgpt_test_io_handle_state
+{
+	/* The data
+	 */
+	const uint8_t *data;
+
+	/* The data size
+	 */
+	size_t data_size;
+
+	/* The current offset
+	 */
+	off64_t offset;
+
+	/* Value to indicate the handle is open
+	 */
+	int is_open;
+
+	/* Value to indicate the is open function should fail
+	 */
+	int fail_is_open;
+
+	/* Value to indicate the open function should fail
+	 */
+	int fail_open;
+
+	/* Value to indicate the read function should fail
+	 */
+	int fail_read;
+
+	/* Value to indicate the close function should fail
+	 */
+	int fail_close;
+
+	/* Value to indicate the free function should fail
+	 */
+	int fail_free;
+};
+
+int vsgpt_test_open_failing_file_io_handle(
+     libbfio_handle_t **file_io_handle,
+     vsgpt_test_io_handle_state_t *io_handle_state,
+     libcerror_error_t **error );
+
 int vsgpt_test_close_file_io_handle(
      libbfio_handle_t **file_io_handle,
      libcerror_error_t **error );

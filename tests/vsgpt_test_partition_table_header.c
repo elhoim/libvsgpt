@@ -22,6 +22,7 @@
 #include <common.h>
 #include <byte_stream.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -1023,6 +1024,180 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libvsgpt_partition_table_header_read_data function with format version
+ * and the libvsgpt_partition_table_header_read_file_io_handle function with invalid data
+ * Returns 1 if successful or 0 if not
+ */
+int vsgpt_test_partition_table_header_read_unsupported(
+     void )
+{
+	uint8_t header_data[ 1024 ];
+
+	libbfio_handle_t *file_io_handle                          = NULL;
+	libcerror_error_t *error                                  = NULL;
+	libvsgpt_partition_table_header_t *partition_table_header = NULL;
+	void *memory_result                                       = NULL;
+	int result                                                = 0;
+	int test_number                                           = 0;
+
+	/* Initialize test
+	 */
+	result = libvsgpt_partition_table_header_initialize(
+	          &partition_table_header,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	memory_result = memory_set(
+	                 header_data,
+	                 0,
+	                 1024 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "memory_result",
+	 memory_result );
+
+	/* Test an unsupported format version, which marks the header as corrupt.
+	 * The checksum is set to 0 so that it is not checked
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		memory_result = memory_copy(
+		                 header_data,
+		                 vsgpt_test_partition_table_header_data1,
+		                 512 );
+
+		VSGPT_TEST_ASSERT_IS_NOT_NULL(
+		 "memory_result",
+		 memory_result );
+
+		byte_stream_copy_from_uint32_little_endian(
+		 &( header_data[ 16 ] ),
+		 0 );
+
+		/* Format version 1.0, 1.1 and 2.0
+		 */
+		if( test_number == 1 )
+		{
+			header_data[ 8 ] = 1;
+		}
+		else if( test_number == 2 )
+		{
+			header_data[ 10 ] = 2;
+		}
+		partition_table_header->is_corrupt = 0;
+
+		result = libvsgpt_partition_table_header_read_data(
+		          partition_table_header,
+		          header_data,
+		          512,
+		          &error );
+
+		VSGPT_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		VSGPT_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		VSGPT_TEST_ASSERT_EQUAL_UINT8(
+		 "partition_table_header->is_corrupt",
+		 partition_table_header->is_corrupt,
+		 (uint8_t) ( test_number != 0 ) );
+	}
+	/* Test a header data size that exceeds the block size
+	 */
+	byte_stream_copy_from_uint32_little_endian(
+	 &( header_data[ 12 ] ),
+	 513 );
+
+	result = vsgpt_test_open_file_io_handle(
+	          &file_io_handle,
+	          header_data,
+	          1024,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libvsgpt_partition_table_header_read_file_io_handle(
+	          partition_table_header,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	VSGPT_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = vsgpt_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libvsgpt_partition_table_header_free(
+	          &partition_table_header,
+	          &error );
+
+	VSGPT_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	VSGPT_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( partition_table_header != NULL )
+	{
+		libvsgpt_partition_table_header_free(
+		 &partition_table_header,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBVSGPT_DLL_IMPORT ) */
 
 /* The main program
@@ -1064,6 +1239,10 @@ int main(
 	VSGPT_TEST_RUN(
 	 "libvsgpt_partition_table_header_read_file_io_handle",
 	 vsgpt_test_partition_table_header_read_file_io_handle );
+
+	VSGPT_TEST_RUN(
+	 "libvsgpt_partition_table_header_read_unsupported",
+	 vsgpt_test_partition_table_header_read_unsupported );
 
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
 
