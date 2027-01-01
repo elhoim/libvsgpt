@@ -1147,6 +1147,7 @@ on_error:
 }
 
 /* Reads the partition table header and the backup
+ * If one of the headers is missing the other header is used and the volume is considered corrupt
  * Returns 1 if successful or -1 on error
  */
 int libvsgpt_internal_volume_read_partition_table_headers(
@@ -1157,6 +1158,7 @@ int libvsgpt_internal_volume_read_partition_table_headers(
 	libvsgpt_partition_table_header_t *backup_partition_table_header = NULL;
 	libvsgpt_partition_table_header_t *partition_table_header        = NULL;
 	static char *function                                            = "libvsgpt_internal_volume_read_partition_table_headers";
+	size64_t file_size                                               = 0;
 	off64_t file_offset                                              = 0;
 	int result                                                       = 0;
 
@@ -1178,6 +1180,20 @@ int libvsgpt_internal_volume_read_partition_table_headers(
 		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
 		 LIBCERROR_RUNTIME_ERROR_VALUE_ALREADY_SET,
 		 "%s: invalid volume - partition table header already set.",
+		 function );
+
+		return( -1 );
+	}
+	if( libbfio_handle_get_size(
+	     file_io_handle,
+	     &file_size,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_GENERIC,
+		 "%s: unable to retrieve file size.",
 		 function );
 
 		return( -1 );
@@ -1222,7 +1238,7 @@ int libvsgpt_internal_volume_read_partition_table_headers(
 		          (off64_t) internal_volume->io_handle->bytes_per_sector,
 		          error );
 	}
-	if( result != 1 )
+	if( result == -1 )
 	{
 		libcerror_error_set(
 		 error,
@@ -1233,19 +1249,11 @@ int libvsgpt_internal_volume_read_partition_table_headers(
 
 		goto on_error;
 	}
-#if defined( HAVE_DEBUG_OUTPUT )
-	if( libcnotify_verbose != 0 )
+	if( result == 0 )
 	{
-		libcnotify_printf(
-		 "%s: bytes per sector\t: %" PRIzu ".\n",
-		 function,
-		 internal_volume->io_handle->bytes_per_sector );
-
-		libcnotify_printf(
-		 "\n" );
+		partition_table_header->is_corrupt = 1;
 	}
-#endif
-	if( partition_table_header->partition_header_block_number != 1 )
+	else if( partition_table_header->partition_header_block_number != 1 )
 	{
 		libcerror_error_set(
 		 error,
@@ -1278,37 +1286,58 @@ int libvsgpt_internal_volume_read_partition_table_headers(
 
 		goto on_error;
 	}
-	result      = 0;
-	file_offset = partition_table_header->backup_partition_header_block_number * internal_volume->io_handle->bytes_per_sector;
+	if( result == 0 )
+	{
+		/* The size of a sector is unknown if the partition table header is missing
+		 */
+		internal_volume->io_handle->bytes_per_sector = 256;
 
-	if( file_offset > 0 )
-	{
-		result = libvsgpt_partition_table_header_read_file_io_handle(
-		          backup_partition_table_header,
-		          file_io_handle,
-		          file_offset,
-		          error );
-	}
-	if( ( result == 0 )
-	 || ( file_offset == 0 ) )
-	{
-#if defined( HAVE_DEBUG_OUTPUT )
-		if( libcnotify_verbose != 0 )
+		while( ( result == 0 )
+		    && ( internal_volume->io_handle->bytes_per_sector < 4096 ) )
 		{
-			libcnotify_printf(
-			 "%s: invalid backup partition header block number fallback to last block.\n",
-			 function );
-		}
-#endif
-		file_offset = internal_volume->size - internal_volume->io_handle->bytes_per_sector;
+			internal_volume->io_handle->bytes_per_sector *= 2;
 
-		result = libvsgpt_partition_table_header_read_file_io_handle(
-		          backup_partition_table_header,
-		          file_io_handle,
-		          file_offset,
-		          error );
+			result = libvsgpt_partition_table_header_read_file_io_handle(
+			          backup_partition_table_header,
+			          file_io_handle,
+			          (off64_t) ( file_size - internal_volume->io_handle->bytes_per_sector ),
+			          error );
+		}
 	}
-	if( result != 1 )
+	else
+	{
+		result      = 0;
+		file_offset = partition_table_header->backup_partition_header_block_number * internal_volume->io_handle->bytes_per_sector;
+
+		if( ( file_offset > 0 )
+		 && ( file_offset <= (off64_t) ( file_size - 512 ) ) )
+		{
+			result = libvsgpt_partition_table_header_read_file_io_handle(
+			          backup_partition_table_header,
+			          file_io_handle,
+			          file_offset,
+			          error );
+		}
+		if( result == 0 )
+		{
+#if defined( HAVE_DEBUG_OUTPUT )
+			if( libcnotify_verbose != 0 )
+			{
+				libcnotify_printf(
+				 "%s: invalid backup partition header block number fallback to last block.\n",
+				 function );
+			}
+#endif
+			file_offset = file_size - internal_volume->io_handle->bytes_per_sector;
+
+			result = libvsgpt_partition_table_header_read_file_io_handle(
+			          backup_partition_table_header,
+			          file_io_handle,
+			          file_offset,
+			          error );
+		}
+	}
+	if( result == -1 )
 	{
 		libcerror_error_set(
 		 error,
@@ -1319,6 +1348,22 @@ int libvsgpt_internal_volume_read_partition_table_headers(
 
 		goto on_error;
 	}
+	else if( result == 0 )
+	{
+		backup_partition_table_header->is_corrupt = 1;
+	}
+#if defined( HAVE_DEBUG_OUTPUT )
+	if( libcnotify_verbose != 0 )
+	{
+		libcnotify_printf(
+		 "%s: bytes per sector\t: %" PRIzu ".\n",
+		 function,
+		 internal_volume->io_handle->bytes_per_sector );
+
+		libcnotify_printf(
+		 "\n" );
+	}
+#endif
 	if( ( partition_table_header->is_corrupt != 0 )
 	 && ( backup_partition_table_header->is_corrupt != 0 ) )
 	{
